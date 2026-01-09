@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Simple Todo App</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f4f4; }
+        .container { max-width: 800px; margin: 0 auto; background: white; padding: 20px; border-radius: 5px; box-shadow: 0 0 10px rgba(0,0,0,0.1); }
+        .hidden { display: none; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; }
+        input, select { width: 100%; padding: 8px; box-sizing: border-box; }
+        button { padding: 10px 15px; background: #28a745; color: white; border: none; cursor: pointer; }
+        button:hover { background: #218838; }
+        table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+        th, td { padding: 10px; border-bottom: 1px solid #ddd; text-align: left; }
+        th { background: #f8f9fa; }
+        .delete-btn { background: #dc3545; padding: 5px 10px; }
+        .delete-btn:hover { background: #c82333; }
+        .priority-urgent { color: red; font-weight: bold; }
+        .priority-normal { color: blue; }
+        .status-done { text-decoration: line-through; color: gray; }
+    </style>
+</head>
+<body>
+
+<div class="container" id="auth-section">
+    <h2>Login / Signup</h2>
+    <div class="form-group">
+        <label>Username</label>
+        <input type="text" id="username">
+    </div>
+    <div class="form-group">
+        <label>Password</label>
+        <input type="password" id="password">
+    </div>
+    <button onclick="login()">Login</button>
+    <button onclick="signup()" style="background: #007bff;">Signup</button>
+    <p id="auth-error" style="color: red;"></p>
+</div>
+
+<div class="container hidden" id="dashboard-section">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+        <h2>My Tasks</h2>
+        <button onclick="logout()" style="background: #6c757d;">Logout</button>
+    </div>
+    
+    <div style="background: #f9f9f9; padding: 15px; margin-bottom: 20px;">
+        <h3>Add Task</h3>
+        <div class="form-group">
+            <input type="text" id="task-desc" placeholder="Task Description">
+        </div>
+        <div class="form-group">
+            <select id="task-priority">
+                <option value="Urgent">Urgent</option>
+                <option value="Normal">Normal</option>
+                <option value="do when time allows">Do when time allows</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <select id="task-status">
+                <option value="not started yet">Not Started Yet</option>
+                <option value="in progress">In Progress</option>
+                <option value="done">Done</option>
+                <option value="missed deadline">Missed Deadline</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <input type="date" id="task-deadline">
+        </div>
+        <button onclick="addTask()">Add Task</button>
+    </div>
+
+    <div style="margin-bottom: 10px;">
+        <label style="display:inline;">Sort By: </label>
+        <select id="sort-by" onchange="loadTasks()" style="width: auto; display:inline;">
+            <option value="">None</option>
+            <option value="priority">Priority</option>
+            <option value="status">Status</option>
+            <option value="deadline">Deadline</option>
+        </select>
+        
+        <label style="display:inline; margin-left: 20px;">Filter Priority: </label>
+        <select id="filter-priority" onchange="loadTasks()" style="width: auto; display:inline;">
+            <option value="">All</option>
+            <option value="Urgent">Urgent</option>
+            <option value="Normal">Normal</option>
+            <option value="do when time allows">Low</option>
+        </select>
+
+        <label style="display:inline; margin-left: 10px;">Filter Status: </label>
+        <select id="filter-status" onchange="loadTasks()" style="width: auto; display:inline;">
+            <option value="">All</option>
+            <option value="done">Done</option>
+            <option value="in progress">In Progress</option>
+            <option value="not started yet">Not Started</option>
+        </select>
+    </div>
+
+    <table id="task-table">
+        <thead>
+            <tr>
+                <th>Description</th>
+                <th>Priority</th>
+                <th>Status</th>
+                <th>Deadline</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody id="task-list">
+            <!-- Tasks go here -->
+        </tbody>
+    </table>
+</div>
+
+<script>
+    const API_URL = 'http://localhost:8080/api';
+    let currentUser = null;
+
+    function login() {
+        const u = document.getElementById('username').value;
+        const p = document.getElementById('password').value;
+        fetch(`${API_URL}/auth/login`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({username: u, password: p})
+        })
+        .then(res => {
+            if(res.ok) return res.json();
+            throw new Error('Login failed');
+        })
+        .then(user => {
+            currentUser = user;
+            showDashboard();
+        })
+        .catch(e => document.getElementById('auth-error').innerText = e.message);
+    }
+
+    function signup() {
+        const u = document.getElementById('username').value;
+        const p = document.getElementById('password').value;
+        fetch(`${API_URL}/auth/signup`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({username: u, password: p})
+        })
+        .then(res => {
+            if(res.ok) return res.json();
+            throw new Error('Signup failed (User exists?)');
+        })
+        .then(user => {
+            alert('Signup successful! Please login.');
+        })
+        .catch(e => document.getElementById('auth-error').innerText = e.message);
+    }
+
+    function showDashboard() {
+        document.getElementById('auth-section').classList.add('hidden');
+        document.getElementById('dashboard-section').classList.remove('hidden');
+        loadTasks();
+    }
+
+    function logout() {
+        currentUser = null;
+        document.getElementById('auth-section').classList.remove('hidden');
+        document.getElementById('dashboard-section').classList.add('hidden');
+        document.getElementById('username').value = '';
+        document.getElementById('password').value = '';
+    }
+
+    function loadTasks() {
+        if(!currentUser) return;
+        const sortBy = document.getElementById('sort-by').value;
+        const filterStatus = document.getElementById('filter-status').value;
+        const filterPriority = document.getElementById('filter-priority').value;
+
+        let url = `${API_URL}/tasks?userId=${currentUser.id}`;
+        if(sortBy) url += `&sortBy=${sortBy}`;
+        if(filterStatus) url += `&filterStatus=${filterStatus}`;
+        if(filterPriority) url += `&filterPriority=${filterPriority}`;
+
+        fetch(url)
+        .then(res => res.json())
+        .then(tasks => {
+            const tbody = document.getElementById('task-list');
+            tbody.innerHTML = '';
+            tasks.forEach(t => {
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td class="${t.status === 'done' ? 'status-done' : ''}">${t.description}</td>
+                    <td class="priority-${t.priority.toLowerCase().split(' ')[0]}">${t.priority}</td>
+                    <td>${t.status}</td>
+                    <td>${t.deadline || '-'}</td>
+                    <td><button class="delete-btn" onclick="deleteTask(${t.id})">Remove</button></td>
+                `;
+                tbody.appendChild(tr);
+            });
+        });
+    }
+
+    function addTask() {
+        const desc = document.getElementById('task-desc').value;
+        const priority = document.getElementById('task-priority').value;
+        const status = document.getElementById('task-status').value;
+        const deadline = document.getElementById('task-deadline').value;
+
+        fetch(`${API_URL}/tasks?userId=${currentUser.id}`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                description: desc,
+                priority: priority,
+                status: status,
+                deadline: deadline || null
+            })
+        })
+        .then(res => {
+            if(res.ok) {
+                document.getElementById('task-desc').value = '';
+                loadTasks();
+            }
+        });
+    }
+
+    function deleteTask(id) {
+        if(!confirm('Delete task?')) return;
+        fetch(`${API_URL}/tasks/${id}`, { method: 'DELETE' })
+        .then(() => loadTasks());
+    }
+</script>
+
+</body>
+</html>
